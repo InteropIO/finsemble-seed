@@ -8,42 +8,42 @@ The polyfill continues to support the legacy Finsemble container (FEA). With thi
 
 The current seed and finsemble-core package are compatible with io.Connect Desktop version 10.
 
-The current recommended version is [v10.5.1 release](https://github.com/InteropIO/iocd-components/releases?q=v10.5.1&expanded=true).
+The current recommended version is [v10.6.0 release](https://github.com/InteropIO/iocd-components/releases?q=v10.6.0&expanded=true).
 
 ## Installing
 
-1) If upgrading from existing Finsemble seed, follow these steps, otherwise simply clone this repository
+1) If upgrading from existing Finsemble seed, follow these steps, otherwise simply clone this repository. If you are upgrading from a v9 polyfill, also follow [Upgrading from a v9 polyfill](#upgrading-from-a-v9-polyfill) afterwards.
 
     a. Delete your yarn.lock or package-lock.json file (important!)
 
     b. Change `@finsemble/finsemble-core` entry to match the version in this branch.
-    
+
     c. Copy the `setup-iocd`, `iocd` and `dev-iocd` package.json scripts from this branch.
 
-	d. Add below entries to your package.json as dev dependencies:
+	d. Add below entries to your package.json as dev dependencies (Electron Forge v8 is required):
     ```
 		"devDependencies": {
-			"@electron-forge/core": "latest",
-			"@electron-forge/maker-dmg": "latest",
-			"@electron-forge/maker-squirrel": "latest",
-			"@electron-forge/maker-zip": "latest"
+			"@electron-forge/core": "^8.0.1",
+			"@electron-forge/maker-dmg": "^8.0.1",
+			"@electron-forge/maker-squirrel": "^8.0.1",
+			"@electron-forge/maker-zip": "^8.0.1"
 		}
     ```
 
     e. If you override system.json via project.json, see the updated schema in [Overriding iocd](#overriding-iocd).
 
-    f. In previous versions there are various keys to set iocd overrides in finsemble configuration: `io-connect`, `io.Connect`, `iocd`. They are now unified to `iocd`, please make the change if you see deprecated warnings in your project.
+    f. In previous versions there are various keys to set iocd overrides in finsemble configuration: `io-connect`, `io.Connect`, `iocd`. They are now unified to `iocd`, please make the change. If you are upgrading from a v9 polyfill, the structure under this key has also changed, see [Move your system.json overrides](#2-move-your-systemjson-overrides).
 
-2) Run `yarn install`  
+2) Run `yarn install`
 
 3) Add the license key which we provided to you:
     > This can be set in `installer.clientKey` in project.json.
     >
     > Alternatively, you can set the environment variable `IOCD_LICENSE_KEY` to your license key text. This can be accomplished by creating a `.env` file at the seed's root which contains `IOCD_LICENSE_KEY="<your license>"`.
 
-4) Run `yarn setup-iocd`, it creates (or updates) the iocd seed config for your project and downloads iocd executable components:  
+4) Run `yarn setup-iocd`, it creates (or updates) the iocd seed config for your project and downloads iocd executable components:
     > During the config creation (or update), fields from your project.json will be read and applied to the /configs and /assets folders.
-    > 
+    >
     > **If you get an error about downloading components**, your corporate security may be preventing downloads from github. Proceed to section [Using custom iocd store](#using-custom-iocd-store-mirroring) instead.
     >
     > This command supports arguments `--skip-install`, `--skip-config` and `--skip-assets`. For instance, run `yarn setup-iocd --skip-install` to update configs without re-downloading iocd component.
@@ -56,7 +56,7 @@ The current recommended version is [v10.5.1 release](https://github.com/InteropI
 
 ### Using custom iocd store (mirroring)
 
-By default, running `yarn setup-iocd` attempts to download the iocd component from the interop.io CDN.  
+By default, running `yarn setup-iocd` attempts to download the iocd component from the interop.io CDN.
 If it is blocked in your organization, you need to maintain your own copy.
 
 1) Manually download the iocd-v{version}.win32-x64.zip specified in section [io.CD Version](#iocd-version).
@@ -94,6 +94,105 @@ If it is blocked in your organization, you need to maintain your own copy.
 
 3) Run `yarn setup-iocd` to finish setup. It will now pick your zip and generate the corresponding iocd.cli.config.
 
+## Upgrading from a v9 polyfill
+
+If your project already runs on a 9.x version of the polyfill, See the  Update your toolchain section below and complete the steps in [Installing](#installing), including the license key, then work through the rest of the steps below.
+
+v10 changes how the seed configures, launches and packages io.CD. Some v9 settings are now ignored without an error, so check every step even if your project builds and launches.
+
+### 1. Update your toolchain
+
+- Use Node.js 22.13 or later.
+- Use Electron Forge v8 (`^8.0.1`), as shown in step 1d of [Installing](#installing).
+- Copy the `resolutions` entry from this branch's package.json. Without it, `yarn install` can fail while fetching `@electron/node-gyp`, a dependency of Electron Forge.
+- Add the new `setup-iocd` and `test-iocd` scripts from this branch's package.json, and remove the `sdd` script.
+- If Yarn refuses to install a newly released `@finsemble` package because of its minimum age gate (`npmMinimalAgeGate`), copy the `npmPreapprovedPackages` entry from this branch's .yarnrc.yml.
+- In .gitignore, replace `io-connect/**/*.json` with the entries from this branch's .gitignore.
+
+### 2. Move your system.json overrides
+
+v9 read io.CD overrides from `io-connect.remoteConfigs` in project.json. v10 reads them from `iocd["system.json"]` and ignores anything under `remoteConfigs`, without a warning. Move your overrides in each `installer` and `launch` section of project.json that has them.
+
+v9:
+```json
+{
+	"installer": {
+		"io-connect": {
+			"remoteConfigs": {
+				"system.json": {
+					"downloadSettings": { "path": "C:/temp" }
+				}
+			}
+		}
+	}
+}
+```
+
+v10:
+```json
+{
+	"installer": {
+		"iocd": {
+			"system.json": {
+				"downloadSettings": { "path": "C:/temp" }
+			}
+		}
+	}
+}
+```
+
+v10 only applies `system.json` overrides. If you overrode other files under `remoteConfigs`:
+
+- If you have made any customizations channels. Move to your channel definitions from `channels.json` into `system.json` under `channels.definitions`. They replace io.CD's default channels rather than being merged with them.
+- Get in contact if you overrode any other file, eg `stickywindows.json`.
+
+See [Overriding iocd](#overriding-iocd) for more options, including setting overrides in your manifest.
+
+### 3. Remove the io-connect folder
+
+v10 doesn't use your project's `io-connect` folder. The files that the seed generates for io.CD now live in the folders listed in [Usage Caveats](#usage-caveats). Before you delete `io-connect`, move any customizations:
+
+| v9 location | v10 equivalent |
+|---|---|
+| `io-connect/installer/assets/icon.ico` | `installer.icon` in project.json |
+| `io-connect/installer/assets/banner.gif` | `installer.loadingGif` in project.json: the image the installer shows while it installs. Set a path relative to your project root. |
+| `io-connect/installer/templates/extensibility.json` | No equivalent. v10 builds installers with Electron Forge, see [Building deployable installers](#building-deployable-installers-for-your-end-users). |
+| `io-connect/remoteConfigs`, `configOverrides`, `gilding` and `systemAppStore` | These were generated, so there is nothing to move. Put your overrides in project.json as described in step 2. |
+
+### 4. Check your installer settings
+
+v10 builds installers with Electron Forge through the io.CD CLI, instead of with io.CD's extensible installer.
+
+- **Code signing:** `yarn makeInstaller-iocd` no longer signs your installer. The project.json settings `certificateFile`, `certificatePassword`, `signWithParams` and `windowsSign` aren't used for io.CD builds. Contact us if you need to sign your installer.
+- **Output folder:** `installer.outputDirectory` must be a path relative to your project root.
+- **io.CD download location:** if you set the location of the io.CD bundle yourself, point it at the io.CD 10 component zip, see [Using custom iocd store](#using-custom-iocd-store-mirroring). The environment variable is now `IOCD_INSTALLER`. `IOCDINSTALLER` and `iocd_mirror` are no longer read.
+
+### 5. Regenerate io.CD templates
+
+In v9, `yarn template` copied io.CD 9's app definitions into apps.json. v10 needs the io.CD 10 definitions, but `yarn template` doesn't replace an entry that's already in apps.json. For each template below that you installed in v9, remove the old config and then run the template again.
+
+Before you start:
+
+- Run `yarn setup-iocd`. The templates read their app definitions from the downloaded io.CD components.
+- Commit or back up your `src` folder. `yarn template` overwrites the files in `src/<template name>`, so you'll need to reapply your customizations afterwards.
+
+| v9 template | Remove from your config | Then run |
+|---|---|---|
+| `Notifications` | The apps.json entries with appId `io-connect-notifications-application` and `io-connect-notifications-panel-application` | `yarn template IOCDNotifications` |
+| `IOCDIntentsResolver` | The apps.json entry with appId `intentsResolver` | `yarn template IOCDIntentsResolver` |
+| `DecoratorWindow` | `decoratorWindowUrl` in public/configs/application/config.json (deprecated, and will be removed in a future version) | `yarn template DecoratorWindow` |
+
+The `Notifications` template has been renamed `IOCDNotifications`, so it installs into `src/IOCDNotifications`. Move your customizations there from `src/Notifications`, then delete `src/Notifications` and its entry in webpack/entries.json.
+
+Regenerating the templates also picks up the fixes made to them since v9.
+
+### 6. Review your apps and code
+
+- `hostManifests["io.Connect"]` entries in apps.json still work, but we recommend renaming them to `hostManifests.iocd`.
+- FDC3 types are no longer exported by `@finsemble/finsemble-core`. Import them from `@finos/fdc3` instead.
+- If your apps call the io.CD API directly (the `iop` global or `@interopio/desktop`), check them against the [io.CD 10 changelog](https://docs.interop.io/desktop/getting-started/changelog/10-0/index.html). For example, the [IOCD quickstart](./docs/iocd-quickstart.md) now starts apps with `iop.apps.instances.start()` instead of `iop.appManager.application().start()`.
+- Read the [Finsemble changelog](https://finsemble.interop.io/docs/reference/changelog) from 10.2.0 onwards for other changes in behavior.
+
 ## Running your project
 
 Use `yarn iocd`, `yarn start-iocd`, or `yarn start --iocd` to launch your project using the io.Connect Desktop (iocd) container.
@@ -110,7 +209,7 @@ Run `yarn makeInstaller-iocd`
 
 The `makeInstaller` command generates a build in the output directory, which by default is `<project>/pkg`. For example, the Windows zip bundle will be generated in `<project>/pkg/zip/win32/x64`.
 
-> Note: Running makeInstaller-iocd will automatically trigger `setup-iocd`, this is to ensure that the build uses the latest project.json.  
+> Note: Running makeInstaller-iocd will automatically trigger `setup-iocd`, this is to ensure that the build uses the latest project.json.
 > In case you wish to skip some setup, this command also supports arguments `--skip-install`, `--skip-config` and `--skip-assets`.
 
 ### Specify your installer types
@@ -503,7 +602,7 @@ Example, set iocd download location in project.json
 }
 ```
 
-**Option 2.** alternatively, the same override can be achieved by creating an "iocd" section in your manifest.json. The manifest.json can be a local file or a remote url, you must run the dev or build command with argument `--manifest <url_or_path>`.  
+**Option 2.** alternatively, the same override can be achieved by creating an "iocd" section in your manifest.json. The manifest.json can be a local file or a remote url, you must run the dev or build command with argument `--manifest <url_or_path>`.
 If `--manifest` is specified but does not contain an iocd entry, the dev or build command fallbacks to the iocd entry in your project.json.
 
 Example, set iocd download location in manifest.json and specify its url
