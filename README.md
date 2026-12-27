@@ -111,7 +111,7 @@ v10 changes how the seed configures, launches and packages io.CD. Some v9 settin
 
 ### 2. Move your system.json overrides
 
-v9 read io.CD overrides from `io-connect.remoteConfigs` in project.json. v10 reads them from `iocd["system.json"]` and ignores anything under `remoteConfigs`, without a warning. Move your overrides in each `installer` and `launch` section of project.json that has them.
+v9 read io.CD overrides from `io-connect.remoteConfigs` in project.json. v10 reads them from `iocd.build["system.json"]` and ignores anything under `remoteConfigs`, without a warning. Move your overrides in each `installer` and `launch` section of project.json that has them.
 
 v9:
 ```json
@@ -133,8 +133,10 @@ v10:
 {
 	"installer": {
 		"iocd": {
-			"system.json": {
-				"downloadSettings": { "path": "C:/temp" }
+			"build": {
+				"system.json": {
+					"downloadSettings": { "path": "C:/temp" }
+				}
 			}
 		}
 	}
@@ -524,9 +526,9 @@ Add an `iocd` host manifest to the app's config. Everything under `details` is p
 
 ## Additional Configurations
 
-Finsemble's manifest now accepts a new `iocd` root level config. This contains the following options:
+Finsemble's manifest accepts the following options under `iocd.runtime`:
 
-`enableLegacyLoggerRecipe` - When set to true, logger.service.logMessages will be enabled for "Error" and "Warn" levels. This is necessary if you're using Finsemble's logger recipe.
+`legacyLogger.enabled` - When set to true, logger.service.logMessages will be enabled for "Error" and "Warn" levels. This is necessary if you're using Finsemble's logger recipe. Replaces the deprecated `iocd.enableLegacyLoggerRecipe`.
 
 `legacyLogger.truncateBytes` - The number of bytes to truncate messages to; a non-positive number will not truncate messages.
 
@@ -534,11 +536,13 @@ Finsemble's manifest now accepts a new `iocd` root level config. This contains t
 
 `legacyLogger.excludeRegexes` - An array of regular expressions used to exclude log messages.
 
-`iocdDialogs` - By default, the existing Finsemble dialogs are used wherever possible. If you have not overridden YesNoDialog or SingleInputDialog then you can set this to false so that io.CD's default dialogs will be used.
+`iocdDialogs` - By default, the existing Finsemble dialogs are used wherever possible. If you have not overridden YesNoDialog or SingleInputDialog then you can set this to true so that io.CD's default dialogs will be used.
 
-`timeout` - Finsemble service will make itself visible if it has not completed its boot process within 40 seconds. You can then hit F12 to get devtools and diagnose the issue. If 40 seconds it not enough for your environment then set `timeout` to the number of milliseconds to wait. (e.g. `60000`)
+`preSSOTimeout`, `ssoTimeout`, `postSSOTimeout` - Finsemble service will make itself visible with an error if the boot stage before authentication, authentication itself, or the stage after authentication takes longer than this many milliseconds. You can then hit F12 to get devtools and diagnose the issue. Defaults are 40000, 0 and 40000; 0 disables the check.
 
-`apiToLogFile` - When set to true, log messages from IOCD .net client will be redirected to the Finsemble.dll log file. This is helpful for diagnostic purpose.
+`logging.dotnetClientToLogFile` - When set to true, log messages from the io.CD .NET client will be redirected to the Finsemble.dll log file. This is helpful for diagnostic purposes. Replaces the deprecated `iocd.apiToLogFile`.
+
+`logging.resourceSampling.enabled` - When set to true, machine CPU, io.CD main process CPU and free memory are sampled every 3 seconds (`intervalMs`) for 10 minutes (`durationMs`) after fsbl-service loads, and written to `applications/<logFileNamePrefix>fsbl-resource-sampler.log` in the io.CD logs folder. This helps diagnose slow startups. Off by default.
 
 apps.json supports a `hostManifests.iocd` entry. You can put any valid iocd app config in this section and it will read by iocd, and will override any relevant conversions.
 
@@ -585,16 +589,18 @@ If you can't connect this way (because the computer is too slow) then the other 
 
 #### Overriding system.json
 
-**Option 1. (recommended)** you can override any value in system.json by creating an "iocd" section in your project.json file. Set these in an _installer_ section that targets your desired environment.
+**Option 1. (recommended)** you can override any value in system.json by creating an "iocd.build" section in your project.json file. Set these in an _installer_ section that targets your desired environment.
 
 Example, set iocd download location in project.json
 ```json
 {
 	"installer": {
 		"iocd": {
-			"system.json": {
-				"downloadSettings": {
-					"path": "C:/temp"
+			"build": {
+				"system.json": {
+					"downloadSettings": {
+						"path": "C:/temp"
+					}
 				}
 			}
 		}
@@ -602,18 +608,20 @@ Example, set iocd download location in project.json
 }
 ```
 
-**Option 2.** alternatively, the same override can be achieved by creating an "iocd" section in your manifest.json. The manifest.json can be a local file or a remote url, you must run the dev or build command with argument `--manifest <url_or_path>`.
+**Option 2.** alternatively, the same override can be achieved by creating an "iocd.build" section in your manifest.json. The manifest.json can be a local file or a remote url, you must run the dev or build command with argument `--manifest <url_or_path>`.
 If `--manifest` is specified but does not contain an iocd entry, the dev or build command fallbacks to the iocd entry in your project.json.
 
 Example, set iocd download location in manifest.json and specify its url
 ```json
 {
 	"iocd": {
-        "system.json": {
-            "downloadSettings": {
-                "path": "C:/temp"
-            }
-        }
+		"build": {
+			"system.json": {
+				"downloadSettings": {
+					"path": "C:/temp"
+				}
+			}
+		}
 	},
     "finsemble": {}
 }
@@ -622,7 +630,7 @@ Example, set iocd download location in manifest.json and specify its url
 yarn makeInstaller-iocd --manifest "http://localhost:3375/configs/application/manifest-local.json"
 ```
 
-When launching iocd from the seed folder, the configured `iocd["system.json"]` entry will be merged into _components/iocd/config/system.json_ so that iocd picks them up. When running makeInstaller-iocd, these changes will be merged with the default system.json so that the resulting binary (or folder) contains a complete, modified system.json with your fields as well as the original defaults.
+When launching iocd from the seed folder, the configured `iocd.build["system.json"]` entry will be merged into _components/iocd/config/system.json_ so that iocd picks them up. When running makeInstaller-iocd, these changes will be merged with the default system.json so that the resulting binary (or folder) contains a complete, modified system.json with your fields as well as the original defaults.
 
 
 ## Data Migration
@@ -675,29 +683,29 @@ For `preferences` and `workspaces`, the polyfill will initially load the data fr
 
 For instance, upon boot and once the user is authenticated, preferences are retrieved from the storage adapter using the key "Finsemble:defaultUser:finsemble:userPreferences". These are then immediately saved be calling the function `iop.prefs.setFor("IO.Global.FinsemblePreferences", ...)`. At this point, the iocd store and the storage adapter are synchronized. Whenever a user adds, removes or updates a preference it is saved back to the storage adapter as well as updating the iocd store via the call `iop.prefs.updateFor("IO.Global.FinsemblePreferences", ...)`. Assuming iocd is running its default configuration, the "store" location is in `%LOCALAPPDATA%/interop.io/io.Connect Desktop/UserData/%ENV%-%REGION%/prefs`. With a system.json change, the store can be changed to a remote REST endpoint that you control.
 
-`iocd.data` configs can be set in your Finsemble manifest to enable or disable storage adapter loading or saving. End user data for preferences or workspaces can be loaded from either the Finsemble storageAdapter or the iocd store, or it can be loaded once from storageAdapter and thereafter from the iocd store (effectively migrating the data at runtime.) Data is always saved to the relevant iocd store, but you can also opt to save the data back to the storage adapter.
+`iocd.runtime.data` configs can be set in your Finsemble manifest to enable or disable storage adapter loading or saving. End user data for preferences or workspaces can be loaded from either the Finsemble storageAdapter or the iocd store, or it can be loaded once from storageAdapter and thereafter from the iocd store (effectively migrating the data at runtime.) Data is always saved to the relevant iocd store, but you can also opt to save the data back to the storage adapter.
 
-> The [iocd schema entry](./node_modules/@finsemble/finsemble-core/configs/schemas/finsemble.schema.json#/definitions/iocd) can be used for reference.
+> The [iocd schema entry](./node_modules/@finsemble/finsemble-core/configs/schemas/finsemble.schema.json#/definitions/iocdRuntime) can be used for reference.
 
 #### Example 1: Migrating a custom remote storage adapter
 
-Let's say that you've built a storage adapter that loads and saves workspaces from your own remote database. In this case, you would set `iocd.data.workspaces.load: "storageAdapter"` and `iocd.data.workspaces.saveToStorageAdapter: true`. Now, when your end users run Finsemble on the iocd platform it will continue to use your storage adapter just as it always has. You can go live with this solution.
+Let's say that you've built a storage adapter that loads and saves workspaces from your own remote database. In this case, you would set `iocd.runtime.data.workspaces.load: "storageAdapter"` and `iocd.runtime.data.workspaces.saveToStorageAdapter: true`. Now, when your end users run Finsemble on the iocd platform it will continue to use your storage adapter just as it always has. You can go live with this solution.
 
 Next, let's say that you now wish to discontinue using the storage adapter in favor of using iocd's remote stores. You would build a [REST endpoint](https://docs.interop.io/desktop/capabilities/windows/layouts/overview/index.html#layout_stores-rest) that connects to your database. Now, your back end is capable of serving data to either Finsemble storage adapters or IOCD layout stores.
 
-Finally, you can now switch your implementation to use the layout store by setting `iocd.data.workspaces.load: "iocd"`, `iocd.data.workspaces.saveToStorageAdapter: false`, and configuring your layout store in your seed's `io-connect/remoteConfigs/.../system.json`.
+Finally, you can now switch your implementation to use the layout store by setting `iocd.runtime.data.workspaces.load: "iocd"`, `iocd.runtime.data.workspaces.saveToStorageAdapter: false`, and configuring your layout store in your seed's `io-connect/remoteConfigs/.../system.json`.
 
 #### Example 2: Migrating from Finsemble's standard indexdb storage adapter
 
 When using the indexdb storage adapter, end user data is stored locally on the end user's machine. You won't have the option of doing a one-time switch for all of your end users unless you decide to run a script on all of their machines to extract their data.
 
-In this case, you would set `iocd.data.workspaces.load: "storageAdapter"` and `iocd.data.workspaces.saveToStorageAdapter: true`. The index storage adapter will continue to work as expected. You can go live with this solution.
+In this case, you would set `iocd.runtime.data.workspaces.load: "storageAdapter"` and `iocd.runtime.data.workspaces.saveToStorageAdapter: true`. The index storage adapter will continue to work as expected. You can go live with this solution.
 
 Next, let's say that you now wish to discontinue using the storage adapter in favor of using iocd stores. If you're using iocd's standard file store then there's no action required. Data will be saved their automatically. If you wish to implement a remote store then now would be the time to build it.
 
-Once your settled on your store strategy, you can now switch your implementation to use the layout store by setting `iocd.data.workspaces.load: "oneTimeConversion"` (and configuring your layout store in your seed's `io-connect/remoteConfigs/.../system.json` if you're using a remote store.) The Finsemble polyfill will now convert the storage adapter data to iocd format and save it in the iocd store. It will do this when the end user launches the desktop, and afterwards it will draw data from the iocd store and no longer use the storage adapter.
+Once your settled on your store strategy, you can now switch your implementation to use the layout store by setting `iocd.runtime.data.workspaces.load: "oneTimeConversion"` (and configuring your layout store in your seed's `io-connect/remoteConfigs/.../system.json` if you're using a remote store.) The Finsemble polyfill will now convert the storage adapter data to iocd format and save it in the iocd store. It will do this when the end user launches the desktop, and afterwards it will draw data from the iocd store and no longer use the storage adapter.
 
-You may continue saving changes to the storage adapter by setting `iocd.data.workspaces.saveToStorageAdapter: true`. This will give you the ability to fall back if there are any problems so long as you maintain the storage adapter code. If you ever wish to convert the data _again_ (such as if something went wrong), you can TODO.
+You may continue saving changes to the storage adapter by setting `iocd.runtime.data.workspaces.saveToStorageAdapter: true`. This will give you the ability to fall back if there are any problems so long as you maintain the storage adapter code. If you ever wish to convert the data _again_ (such as if something went wrong), you can TODO.
 
 #### Example 3: Using Finsemble's "workspace events"
 
@@ -707,7 +715,7 @@ First, implement a [REST endpoint](https://docs.interop.io/desktop/capabilities/
 
 Once your REST endpoint is ready, take the following steps:
 1) Remove your workspace event handlers from the code.
-2) Set `iocd.data.workspaces.load: "iocd"` and set `iocd.data.workspaces.saveToStorageAdapter: false`.
+2) Set `iocd.runtime.data.workspaces.load: "iocd"` and set `iocd.runtime.data.workspaces.saveToStorageAdapter: false`.
 3) Configure your remote store in `io-connect/remoteConfigs/.../system.json`
 
 Your Finsemble polyfill will now be exclusively using iocd's layouts as its back end.
