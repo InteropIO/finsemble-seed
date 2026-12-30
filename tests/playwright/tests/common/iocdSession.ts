@@ -1,5 +1,5 @@
 import { type IOConnectDesktop as IOCD } from "@interopio/desktop";
-import { expect } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { exec } from "child_process";
 import path from "path";
 import { ElectronApplication, Page, _electron as electron } from "playwright";
@@ -326,6 +326,13 @@ export class IOCDSession {
 		const gwToken: string = await existingPage.evaluate("iodesktop.getGWToken()");
 		const io = await IODesktop({ auth: { gatewayToken: gwToken }, channels: true });
 		console.log("Initialized IODesktop instance.");
+
+		const version: string = await existingPage.evaluate("iodesktop.version");
+		console.log("io.CD version:", version);
+		// From beforeAll, Playwright copies the annotation onto every test in the file, so it lands in the JSON report.
+		try {
+			test.info().annotations.push({ type: "iocd-version", description: version });
+		} catch {}
 		return io;
 	}
 
